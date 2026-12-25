@@ -1070,36 +1070,147 @@ const geoFlash = new THREE.SphereGeometry(.06, 6, 6);
 const matFlash = new THREE.MeshBasicMaterial({ color: 0xffd54f });
 const matLaser = new THREE.MeshBasicMaterial({ color: 0x39ffb0, fog: false });
 const modelesArmes = {};
-function fabriquerArme(id) {
-  const g = new THREE.Group();
-  const metal = uni(0x2c2c2c), canonM = uni(0x555555), bois = uni(0x6d4c41), noir = uni(0x141414);
-  const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; };
-  const cyl = (r, len, m, x, y, z) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8), m); o.rotation.x = Math.PI / 2; o.position.set(x, y, z); g.add(o); return o; };
-  let mz = -.4;
-  if (id === "colt") { box(.07, .1, .18, metal, 0, 0, -.02); cyl(.018, .16, canonM, 0, .03, -.16); box(.045, .11, .04, bois, 0, -.08, .04); mz = -.26; }
-  else if (id === "ak47") { box(.07, .09, .55, bois, 0, 0, -.05); cyl(.016, .42, canonM, 0, .035, -.42); box(.05, .14, .06, bois, 0, -.1, .08); box(.04, .1, .08, metal, 0, -.06, -.02); mz = -.64; }
-  else if (id === "famas") { box(.07, .1, .48, noir, 0, .01, -.02); cyl(.015, .28, canonM, 0, .04, -.32); box(.05, .08, .12, metal, 0, -.04, .12); mz = -.48; }
-  else if (id === "l1a1") { box(.065, .09, .62, bois, 0, 0, -.02); cyl(.015, .5, canonM, 0, .03, -.42); box(.04, .12, .05, metal, 0, -.08, .02); mz = -.68; }
-  else if (id === "mp5") { box(.06, .08, .32, noir, 0, 0, -.02); cyl(.014, .18, canonM, 0, .03, -.24); box(.035, .12, .04, metal, 0, -.08, 0); mz = -.35; }
-  else if (id === "mp40") { box(.06, .08, .34, noir, 0, 0, 0); cyl(.014, .2, canonM, 0, .025, -.26); box(.03, .16, .035, metal, 0, -.1, .02); mz = -.38; }
-  else if (id === "thompson") {
-    box(.07, .09, .4, bois, 0, 0, -.02); cyl(.016, .22, canonM, 0, .03, -.28); box(.04, .08, .08, bois, 0, -.02, .2);
-    const tambour = new THREE.Mesh(new THREE.CylinderGeometry(.07, .07, .08, 10), metal);
-    tambour.rotation.x = Math.PI / 2; tambour.position.set(0, -.06, .02); g.add(tambour); mz = -.4;
-  } else if (id === "browning") { cyl(.02, .36, canonM, -.025, .04, -.22); cyl(.02, .36, canonM, .025, .04, -.22); box(.09, .07, .16, bois, 0, 0, .02); box(.04, .1, .05, bois, 0, -.08, .06); mz = -.42; }
-  else if (id === "maverick") { cyl(.022, .46, canonM, 0, .035, -.24); box(.07, .08, .28, bois, 0, -.01, .08); box(.045, .05, .16, bois, 0, -.04, -.02); box(.04, .1, .05, bois, 0, -.09, .14); mz = -.48; }
-  else if (id === "rpd") { box(.08, .1, .5, noir, 0, 0, -.02); cyl(.018, .4, canonM, 0, .04, -.36); box(.1, .08, .14, metal, 0, -.08, .02); box(.05, .06, .16, bois, 0, -.02, .28); mz = -.58; }
-  else if (id === "dsr50") {
-    box(.06, .08, .7, noir, 0, 0, -.05); cyl(.016, .55, canonM, 0, .03, -.45); box(.04, .14, .05, metal, 0, -.09, .05);
-    cyl(.03, .08, canonM, 0, .09, -.05); box(.035, .04, .16, noir, 0, .09, -.05);
-    const bolt = box(.02, .025, .12, canonM, .04, .02, .05); bolt.userData.z0 = .05; g.userData.culasse = bolt; mz = -.74;
-  } else if (id === "laser") {
-    box(.06, .08, .22, noir, 0, 0, 0); cyl(.012, .2, canonM, 0, .02, -.18);
-    const glow = new THREE.Mesh(new THREE.BoxGeometry(.05, .03, .12), matLaser); glow.position.set(0, .05, -.02); g.add(glow);
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(.025, 8, 8), matLaser); tip.position.set(0, .02, -.28); g.add(tip); mz = -.3;
+// ---------- Modèles d'armes détaillés : une fonction de création par arme, construits une seule fois ----------
+const mmCache = {};
+const mm = (c, r = .6, m = .3) => mmCache[c + "_" + r + "_" + m] || (mmCache[c + "_" + r + "_" + m] = new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m }));
+const ACIER = mm(0x30363b, .45, .6), ACIER_C = mm(0x7a8288, .4, .65), POLY = mm(0x191b1d, .75, .1), BOIS = mm(0x80502a, .8, 0), BOIS_F = mm(0x4a2c15, .8, 0), OLIVE = mm(0x34402f, .75, .1), SABLE = mm(0x6f694f, .8, .1), BLANC = mm(0xdfe9ef, .3, .3);
+const TOMMY_TAMBOUR = false;
+const boite = (p, w, h, d, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); p.add(o); return o; };
+const cylindre = (p, r1, r2, len, m, x, y, z, axe = "z") => {
+  const o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, len, 12), m);
+  if (axe === "z") o.rotation.x = Math.PI / 2; else if (axe === "x") o.rotation.z = Math.PI / 2;
+  o.position.set(x, y, z); p.add(o); return o;
+};
+const MODELES = {
+  colt: ({ b, bm, c }) => {
+    b(.034, .044, .2, ACIER, 0, .05, -.03); b(.03, .026, .14, ACIER, 0, .015, -.055);
+    c(.0075, .0075, .022, ACIER_C, 0, .05, -.138); c(.012, .012, .012, ACIER, 0, .05, -.122);
+    b(.006, .01, .012, ACIER, 0, .077, -.115); b(.02, .008, .01, ACIER, 0, .077, .06); b(.01, .018, .014, ACIER, 0, .064, .077, -.4);
+    b(.03, .1, .052, ACIER, 0, -.045, .05, -.3); b(.007, .086, .046, BOIS_F, .018, -.045, .05, -.3); b(.007, .086, .046, BOIS_F, -.018, -.045, .05, -.3);
+    b(.012, .006, .06, ACIER, 0, -.012, -.03); b(.012, .02, .006, ACIER, 0, -.002, -.058); b(.006, .016, .008, ACIER_C, 0, -.003, -.018);
+    bm(.03, .01, .05, ACIER_C, 0, -.099, .066, -.3);
+    return -.15;
+  },
+  ak47: ({ b, c, bm }) => {
+    b(.044, .054, .3, ACIER, 0, 0, 0); b(.04, .02, .27, ACIER, 0, .036, -.005);
+    c(.011, .011, .42, ACIER, 0, .012, -.36); c(.014, .014, .05, ACIER, 0, .012, -.6);
+    b(.036, .03, .06, ACIER, 0, .03, -.41); b(.007, .034, .007, ACIER, 0, .062, -.41); c(.009, .009, .14, ACIER_C, 0, .05, -.31);
+    b(.048, .04, .2, BOIS, 0, -.012, -.26); b(.042, .02, .17, BOIS, 0, .058, -.27);
+    b(.022, .014, .06, ACIER, 0, .052, 0); b(.014, .01, .012, ACIER, 0, .066, .06);
+    b(.032, .092, .046, BOIS_F, 0, -.075, .095, -.25);
+    b(.038, .075, .2, BOIS, 0, -.02, .26, .1); b(.04, .088, .012, ACIER, 0, -.04, .36, .1);
+    b(.01, .006, .07, ACIER, 0, -.04, .04); b(.006, .018, .008, ACIER, 0, -.025, .03);
+    bm(.03, .07, .06, ACIER, 0, -.06, -.03); bm(.03, .07, .06, ACIER, 0, -.12, -.04, .2); bm(.03, .06, .06, ACIER, 0, -.17, -.06, .4);
+    return -.63;
+  },
+  famas: ({ b, c, bm }) => {
+    b(.052, .088, .5, OLIVE, 0, 0, 0); b(.03, .016, .36, OLIVE, 0, .07, -.03);
+    b(.03, .04, .03, OLIVE, 0, .048, -.17); b(.03, .04, .03, OLIVE, 0, .048, .13); b(.004, .012, .004, ACIER, 0, .085, -.18);
+    b(.042, .05, .12, OLIVE, 0, -.005, -.31); c(.011, .011, .22, ACIER, 0, .012, -.4); c(.014, .014, .03, ACIER, 0, .012, -.51);
+    b(.054, .092, .07, POLY, 0, .002, .27); b(.056, .102, .016, POLY, 0, -.005, .31);
+    b(.03, .09, .04, POLY, 0, -.075, -.03, -.25); b(.012, .006, .1, ACIER, 0, -.04, -.08);
+    bm(.034, .1, .052, POLY, 0, -.1, .1, .05);
+    return -.52;
+  },
+  l1a1: ({ b, c, bm }) => {
+    b(.042, .06, .26, ACIER, 0, 0, 0); b(.038, .014, .22, ACIER, 0, .036, 0);
+    c(.0115, .0115, .38, ACIER, 0, .012, -.44); c(.0145, .0145, .07, ACIER, 0, .012, -.65); b(.017, .004, .045, POLY, 0, .024, -.65); b(.017, .004, .045, POLY, 0, 0, -.65);
+    c(.008, .008, .24, ACIER_C, 0, .046, -.35); b(.026, .03, .03, ACIER, 0, .03, -.48); b(.004, .034, .004, ACIER, 0, .062, -.58);
+    b(.052, .048, .25, BOIS, 0, -.004, -.25); b(.044, .014, .2, BOIS, 0, .03, -.22);
+    b(.018, .028, .012, ACIER, 0, .052, .1);
+    b(.03, .086, .04, BOIS, 0, -.07, .09, -.3); b(.04, .072, .26, BOIS, 0, -.02, .24, .06); b(.042, .086, .012, POLY, 0, -.04, .375, .06);
+    b(.012, .006, .08, ACIER, 0, -.04, .04);
+    bm(.027, .11, .05, ACIER, 0, -.085, -.03, .12);
+    return -.67;
+  },
+  mp5: ({ b, c, bm }) => {
+    b(.044, .058, .2, ACIER, 0, 0, -.02); b(.05, .054, .17, POLY, 0, -.002, -.19); c(.008, .008, .06, ACIER, 0, .012, -.31);
+    b(.02, .026, .02, ACIER, 0, .04, -.265); b(.026, .02, .024, ACIER, 0, .04, .045);
+    b(.032, .088, .046, POLY, 0, -.07, .04, -.2); b(.01, .006, .08, ACIER, 0, -.034, -.02);
+    b(.006, .006, .2, ACIER, .016, .01, .2); b(.006, .006, .2, ACIER, -.016, .01, .2); b(.032, .088, .012, POLY, 0, -.005, .31); b(.006, .07, .006, ACIER, 0, -.025, .3);
+    bm(.027, .07, .045, POLY, 0, -.065, -.07); bm(.027, .07, .045, POLY, 0, -.12, -.055, .18);
+    return -.34;
+  },
+  mp40: ({ b, c, bm }) => {
+    c(.021, .021, .3, ACIER, 0, .01, -.03); b(.04, .01, .12, ACIER, 0, .03, -.05); c(.0145, .0145, .15, ACIER, 0, .012, -.245); b(.006, .026, .006, ACIER, 0, .045, -.31);
+    b(.014, .014, .03, ACIER, .026, .025, .02);
+    b(.03, .085, .045, POLY, 0, -.065, .03, -.15); b(.01, .006, .07, ACIER, 0, -.03, -.01);
+    c(.006, .006, .26, ACIER, .014, -.035, -.04); c(.006, .006, .26, ACIER, -.014, -.035, -.04); b(.034, .07, .008, ACIER, 0, -.035, -.17);
+    bm(.022, .17, .05, ACIER, 0, -.12, -.075); bm(.026, .012, .054, ACIER_C, 0, -.2, -.075);
+    return -.33;
+  },
+  thompson: ({ b, c, bm, cm }) => {
+    b(.052, .07, .3, ACIER, 0, 0, -.03); b(.014, .018, .022, ACIER, .033, .026, -.02);
+    c(.0125, .0125, .24, ACIER, 0, .012, -.3); b(.006, .03, .006, ACIER, 0, .05, -.4); b(.02, .014, .04, ACIER, 0, .043, .06);
+    b(.052, .044, .15, BOIS, 0, -.02, -.19);
+    b(.034, .09, .046, BOIS, 0, -.08, .07, -.22); b(.04, .08, .22, BOIS, 0, -.025, .25, .08); b(.042, .09, .012, POLY, 0, -.045, .36, .08);
+    b(.01, .006, .08, ACIER, 0, -.045, .03);
+    if (TOMMY_TAMBOUR) cm(.075, .075, .07, ACIER, 0, -.09, -.05, "x"); else bm(.03, .15, .07, ACIER, 0, -.11, -.05);
+    return -.43;
+  },
+  browning: ({ b, c }) => {
+    c(.0125, .0125, .52, ACIER, 0, .044, -.31); c(.0125, .0125, .52, ACIER, 0, .018, -.31);
+    b(.007, .014, .52, ACIER, 0, .031, -.31); b(.008, .005, .5, ACIER_C, 0, .06, -.31); b(.004, .008, .004, ACIER_C, 0, .066, -.55);
+    b(.046, .08, .14, ACIER_C, 0, .012, .01); b(.007, .004, .035, ACIER, 0, .054, .08, 0, .3);
+    b(.04, .042, .18, BOIS, 0, -.012, -.2);
+    b(.036, .072, .24, BOIS, 0, -.015, .21, .08); b(.03, .07, .04, BOIS, 0, -.05, .09, -.35); b(.042, .092, .015, POLY, 0, -.035, .335, .08);
+    b(.012, .006, .08, ACIER, 0, -.03, .04); b(.006, .014, .008, ACIER_C, 0, -.015, .035);
+    return -.57;
+  },
+  maverick: ({ b, c, gp }) => {
+    c(.0135, .0135, .56, ACIER, 0, .04, -.3); c(.0115, .0115, .4, ACIER, 0, .012, -.24); c(.015, .015, .012, ACIER, 0, .012, -.45);
+    b(.012, .006, .3, ACIER, 0, .057, -.28); b(.004, .008, .004, ACIER_C, 0, .064, -.57);
+    b(.046, .076, .17, ACIER, 0, .022, .03); b(.008, .014, .04, ACIER, .026, .03, .035);
+    const pompe = gp(-.2); boite(pompe, .052, .04, .17, POLY, 0, .004, 0); boite(pompe, .054, .006, .17, ACIER, 0, -.02, 0);
+    b(.04, .07, .22, POLY, 0, -.012, .22, .08); b(.03, .075, .04, POLY, 0, -.05, .1, -.35); b(.042, .092, .015, POLY, 0, -.035, .335, .08);
+    b(.012, .006, .08, ACIER, 0, -.03, .05);
+    return { mz: -.6, culasse: pompe, sens: 1 };
+  },
+  rpd: ({ b, c, cm }) => {
+    b(.058, .078, .34, ACIER, 0, 0, 0); b(.056, .022, .21, ACIER, 0, .05, .02);
+    c(.012, .012, .38, ACIER, 0, .02, -.43); c(.015, .015, .04, ACIER, 0, .02, -.63); c(.011, .011, .3, ACIER_C, 0, .066, -.37); b(.005, .032, .005, ACIER, 0, .05, -.58);
+    b(.05, .042, .2, BOIS, 0, -.01, -.3);
+    c(.005, .005, .28, ACIER, .022, -.04, -.4); c(.005, .005, .28, ACIER, -.022, -.04, -.4);
+    b(.032, .09, .046, BOIS_F, 0, -.078, .12, -.25); b(.04, .08, .22, BOIS, 0, -.015, .28, .06); b(.042, .09, .012, ACIER, 0, -.035, .395, .06);
+    b(.012, .006, .08, ACIER, 0, -.045, .06);
+    cm(.078, .078, .1, ACIER, 0, -.11, .02, "x");
+    return -.65;
+  },
+  dsr50: ({ b, c, bm, gp }) => {
+    b(.052, .092, .56, POLY, 0, 0, .06); b(.05, .036, .12, SABLE, 0, .062, .24);
+    c(.014, .014, .52, ACIER, 0, .026, -.46); c(.021, .021, .1, ACIER, 0, .026, -.75); b(.042, .012, .02, POLY, 0, .026, -.73); b(.042, .012, .02, POLY, 0, .026, -.77);
+    c(.026, .026, .32, POLY, 0, .11, -.06); c(.026, .037, .07, POLY, 0, .11, -.26); c(.036, .026, .06, POLY, 0, .11, .13);
+    b(.02, .04, .03, ACIER, 0, .072, -.15); b(.02, .04, .03, ACIER, 0, .072, .04); c(.011, .011, .026, ACIER, 0, .14, -.07, "y");
+    b(.03, .09, .046, POLY, 0, -.075, 0, -.25); b(.012, .006, .09, ACIER, 0, -.04, -.04); b(.052, .104, .02, SABLE, 0, -.002, .35);
+    c(.005, .005, .2, ACIER, .022, -.03, -.5); c(.005, .005, .2, ACIER, -.022, -.03, -.5);
+    const verrou = gp(.05); cylindre(verrou, .006, .006, .05, ACIER, .045, .025, 0, "x"); boite(verrou, .016, .016, .016, ACIER, .075, .025, 0);
+    bm(.036, .1, .075, POLY, 0, -.09, .13);
+    return { mz: -.8, culasse: verrou, sens: 1 };
+  },
+  laser: ({ b, c, bm }) => {
+    b(.054, .072, .24, BLANC, 0, 0, -.02); b(.012, .028, .16, ACIER, 0, .05, -.04); b(.056, .02, .1, ACIER, 0, -.036, -.08);
+    c(.017, .012, .14, POLY, 0, .016, -.22); [-.17, -.21, -.25].forEach((z) => c(.02, .02, .012, matLaser, 0, .016, z)); c(.006, .006, .1, matLaser, 0, .016, -.16);
+    b(.002, .022, .15, matLaser, .028, .004, -.03); b(.002, .022, .15, matLaser, -.028, .004, -.03); b(.02, .02, .02, matLaser, 0, .016, -.3);
+    b(.032, .09, .046, POLY, 0, -.072, .08, -.22); b(.01, .006, .07, ACIER, 0, -.042, .03);
+    bm(.034, .09, .05, mm(0x11424a, .3, .3), 0, -.075, 0); bm(.036, .07, .008, matLaser, 0, -.075, .027);
+    return -.32;
   }
+};
+const MUZZLE_Y = { colt: .05, dsr50: .026, browning: .03 }, FLASH_ECHELLE = { colt: .8, browning: 1.6, maverick: 1.6, dsr50: 2.1, rpd: 1.3, ak47: 1.15, l1a1: 1.2 };
+function fabriquerArme(id) {
+  const g = new THREE.Group(), mg = new THREE.Group();
+  g.add(mg);
+  const K = {
+    b: (...a) => boite(g, ...a), c: (...a) => cylindre(g, ...a),
+    bm: (...a) => boite(mg, ...a), cm: (...a) => cylindre(mg, ...a),
+    gp: (z0) => { const p = new THREE.Group(); p.position.z = z0; p.userData.z0 = z0; g.add(p); return p; }
+  };
+  const r = MODELES[id](K), mz = typeof r === "number" ? r : r.mz;
+  if (typeof r === "object") { g.userData.culasse = r.culasse; r.culasse.userData.sens = r.sens; }
+  g.userData.mag = mg;
   const fl = new THREE.Mesh(geoFlash, id === "laser" ? matLaser : matFlash);
-  fl.position.set(0, .03, mz); fl.visible = false; g.add(fl); g.userData.flash = fl;
+  fl.position.set(0, MUZZLE_Y[id] ?? .03, mz); fl.visible = false; g.add(fl);
+  g.userData.flash = fl; g.userData.fe = FLASH_ECHELLE[id] || 1;
   g.visible = false; g.position.copy(POS_ARME); camera.add(g);
   return g;
 }
@@ -1454,7 +1565,7 @@ function essayerTir() {
   if (!tricheMunitions && m.chargeur <= 0) { lancerRechargement(); return; }
   if (!tricheMunitions) m.chargeur--;
   dernierTir = now; recul = A.recul; tFlash = .05;
-  if (A.verrou) armement = Math.min(.55, A.delay * .45);
+  if (A.verrou || A.id === "maverick") armement = Math.min(.55, A.delay * .45);   // culasse / pompe
   sonSelonArme(A);
   const prec = (touches["control"] || touches["c"]) ? .45 : 1;
   const seaux = new Map();
@@ -2075,9 +2186,10 @@ function animer() {
       bas * .5 + balancement * .12 * poseCourse
     );
     const fl = modele.userData.flash;
-    tFlash -= dt; fl.visible = tFlash > 0; if (tFlash > 0) fl.scale.setScalar(.7 + Math.random() * .8);
+    tFlash -= dt; fl.visible = tFlash > 0; if (tFlash > 0) fl.scale.setScalar((.7 + Math.random() * .8) * (modele.userData.fe || 1));
     const cul = modele.userData.culasse;
-    if (cul) cul.position.z = cul.userData.z0 - armement * .18;
+    if (cul) cul.position.z = cul.userData.z0 + (cul.userData.sens || -1) * armement * .18;
+    modele.userData.mag.position.y = -Math.sin(Math.min(1, Math.max(0, (avanc - .15) / .5)) * Math.PI) * .12;
   }
   const veutZoom = zoomDsr && slots[slotActif] === "dsr50" && controls.isLocked && !fin;
   const fovCible = veutZoom ? 20 : 75;
